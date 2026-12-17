@@ -12,8 +12,8 @@ static uint8  Cdd_ErrorCounter;
 
 /* Transfer in progress. The SPI buffers MUST be static: the driver reads/writes them after
  * Spi_AsyncTransmit has returned, so they must stay valid until the sequence has finished. */
-static uint8  Cdd_TxBuf[CELLMON_FRAME_LEN];
-static uint8  Cdd_RxBuf[CELLMON_FRAME_LEN];
+static uint8  Cdd_TxBuf[CDD_FRAME_TX_LEN];
+static uint8  Cdd_RxBuf[CDD_FRAME_RX_LEN];
 static uint8  Cdd_Pending;                          /* 1 while a sequence has been started */
 static uint8  Cdd_WaitCycles;                       /* cycles the sequence has been PENDING */
 static uint8  Cdd_CurCell;                          /* cell being read now */
@@ -22,17 +22,14 @@ static uint16 Cdd_NewMv[CELLMON_NUM_CELLS];         /* data set being collected 
 /* ---- Internal: start the transfer for one cell (SetupEB + AsyncTransmit) ---- */
 static Std_ReturnType Cdd_StartTransfer(uint8 Cell)
 {
-    Cdd_TxBuf[0] = CELLMON_CMD_READ;
-    Cdd_TxBuf[1] = Cell;
-    Cdd_TxBuf[2] = 0u;
-    Cdd_TxBuf[3] = 0u;
+    Cdd_Frame_BuildRequest(Cdd_TxBuf, CELLMON_CMD_READ_CELL, Cell);   /* 2 bytes command + 2 bytes PEC */
 
     /* Transmit channel: data comes from Cdd_TxBuf, nothing is received */
-    if (Spi_SetupEB(SPI_CH_CELLMON_TX, Cdd_TxBuf, 0, CELLMON_FRAME_LEN) != E_OK) {
+    if (Spi_SetupEB(SPI_CH_CELLMON_TX, Cdd_TxBuf, 0, CDD_FRAME_TX_LEN) != E_OK) {
         return E_NOT_OK;
     }
     /* Receive channel: nothing is sent, the answer is stored in Cdd_RxBuf */
-    if (Spi_SetupEB(SPI_CH_CELLMON_RX, 0, Cdd_RxBuf, CELLMON_FRAME_LEN) != E_OK) {
+    if (Spi_SetupEB(SPI_CH_CELLMON_RX, 0, Cdd_RxBuf, CDD_FRAME_RX_LEN) != E_OK) {
         return E_NOT_OK;
     }
     return Spi_AsyncTransmit(SPI_SEQ_CELLMON);
@@ -43,16 +40,11 @@ static Std_ReturnType Cdd_EvaluateFrame(uint16 *VoltageMv)
 {
     uint16 mv;
 
-    /* Data integrity: is the CRC correct? */
-    if (CellMon_Crc8(Cdd_RxBuf, 3u) != Cdd_RxBuf[3]) {
-        return E_NOT_OK;
-    }
-    /* Chip status: does the chip report an internal fault? */
-    if (Cdd_RxBuf[0] != 0x00u) {
+    /* Data integrity and chip status: PEC correct and status word 0? */
+    if (Cdd_Frame_CheckAnswer(Cdd_RxBuf, &mv) != E_OK) {
         return E_NOT_OK;
     }
     /* Plausibility: is the value inside the physically possible range? */
-    mv = (uint16)(((uint16)Cdd_RxBuf[1] << 8) | Cdd_RxBuf[2]);
     if ((mv < CDD_CELLMON_MIN_VALID_MV) || (mv > CDD_CELLMON_MAX_VALID_MV)) {
         return E_NOT_OK;
     }

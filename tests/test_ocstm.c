@@ -3,6 +3,8 @@
 #include "Cdd_OcStm.h"
 #include "Cdd_CellMon.h"
 #include "Spi.h"
+#include "Sim_CellMonitor.h"
+#include "Sim_PackMonitor.h"
 
 extern unsigned int Det_GetErrorCount(void);
 
@@ -15,7 +17,8 @@ static int Failures = 0;
 
 static void Setup(void)
 {
-    SimChip_Reset();
+    SimCellMon_Reset();
+    SimPackMon_Reset();
     Spi_Stub_Reset();
     Cdd_OcStm_Init();
 }
@@ -53,7 +56,7 @@ static void Test_FalseAlarm(void)
 static void Test_ConfirmedOvercurrent(void)
 {
     Setup();
-    SimChip_SetCurrent01A(3500u);                  /* 350.0 A */
+    SimPackMon_SetCurrent01A(3500u);                  /* 350.0 A */
     (void)Cdd_OcStm_StartStm();
     Run(2u);
     CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_WAIT_RX, "first value over limit: measures again");
@@ -66,10 +69,10 @@ static void Test_ConfirmedOvercurrent(void)
 static void Test_TransientPeak(void)
 {
     Setup();
-    SimChip_SetCurrent01A(3500u);
+    SimPackMon_SetCurrent01A(3500u);
     (void)Cdd_OcStm_StartStm();
     Run(2u);                                       /* first sample over the limit */
-    SimChip_SetCurrent01A(100u);                   /* peak is gone */
+    SimPackMon_SetCurrent01A(100u);                   /* peak is gone */
     Run(1u);
     CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_IDLE, "transient peak: no fault, back to IDLE");
 }
@@ -77,26 +80,26 @@ static void Test_TransientPeak(void)
 static void Test_SpiFailure(void)
 {
     Setup();
-    SimChip_SetNoResponse(1u);
+    SimPackMon_SetNoResponse(1u);
     (void)Cdd_OcStm_StartStm();
     Run(2u);
     CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_ERROR, "SPI failure: ERROR");
     CHECK(Cdd_OcStm_IsSafeStateRequested() == 1u, "SPI failure: safe state requested");
 }
 
-static void Test_CrcFailure(void)
+static void Test_PecFailure(void)
 {
     Setup();
-    SimChip_SetCorruptCrc(1u);
+    SimPackMon_SetCorruptPec(1u);
     (void)Cdd_OcStm_StartStm();
     Run(2u);
-    CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_ERROR, "wrong CRC: ERROR");
+    CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_ERROR, "wrong PEC: ERROR");
 }
 
 static void Test_ImplausibleValue(void)
 {
     Setup();
-    SimChip_SetCurrent01A(9000u);                  /* above the possible maximum */
+    SimPackMon_SetCurrent01A(9000u);                  /* above the possible maximum */
     (void)Cdd_OcStm_StartStm();
     Run(2u);
     CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_ERROR, "implausible value: ERROR, not OVERCURRENT");
@@ -117,13 +120,13 @@ static void Test_Timeout(void)
 static void Test_StartRulesAndReset(void)
 {
     Setup();
-    SimChip_SetCurrent01A(3500u);
+    SimPackMon_SetCurrent01A(3500u);
     (void)Cdd_OcStm_StartStm();
     Run(1u);
     CHECK(Cdd_OcStm_StartStm() == E_NOT_OK, "StartStm rejected while a run is active");
     Run(2u);
     CHECK(Cdd_OcStm_StartStm() == E_NOT_OK, "StartStm rejected in OVERCURRENT (latched)");
-    SimChip_SetCurrent01A(100u);
+    SimPackMon_SetCurrent01A(100u);
     CHECK(Cdd_OcStm_Reset() == E_OK, "Reset accepted in OVERCURRENT");
     Run(1u);
     CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_IDLE && Cdd_OcStm_IsSafeStateRequested() == 0u,
@@ -165,7 +168,7 @@ static void Test_CellMonitorNotStarved(void)
     unsigned int i;
     Setup();
     Cdd_CellMon_Init();
-    SimChip_SetCurrent01A(3500u);
+    SimPackMon_SetCurrent01A(3500u);
     (void)Cdd_OcStm_StartStm();
     for (i = 0u; i < 12u; i++) {
         Spi_MainFunction_Handling();
@@ -181,6 +184,25 @@ static void Test_CellMonitorNotStarved(void)
     CHECK(Cdd_CellMon_GetCellVoltage(0u, &mv) == E_OK, "cell monitor delivers values again");
 }
 
+/* Two chips, two sequences: a dead pack monitor must not disturb the cell monitoring. */
+static void Test_ChipsAreIndependent(void)
+{
+    uint16 mv = 0u;
+    unsigned int i;
+    Setup();
+    Cdd_CellMon_Init();
+    SimPackMon_SetNoResponse(1u);                     /* pack monitor does not answer */
+    (void)Cdd_OcStm_StartStm();
+    for (i = 0u; i < 12u; i++) {
+        Spi_MainFunction_Handling();
+        Cdd_CellMon_MainFunction();
+        Cdd_OcStm_MainFunction();
+    }
+    CHECK(Cdd_OcStm_GetState() == CDD_OCSTM_ERROR, "pack monitor failure: overcurrent STM in ERROR");
+    CHECK(Cdd_CellMon_GetState() == CDD_CELLMON_RUNNING, "cell monitor not affected by the pack monitor failure");
+    CHECK(Cdd_CellMon_GetCellVoltage(0u, &mv) == E_OK && mv == 3700u, "cell voltages still delivered");
+}
+
 int main(void)
 {
     Test_InitAndNoTrigger();
@@ -188,13 +210,14 @@ int main(void)
     Test_ConfirmedOvercurrent();
     Test_TransientPeak();
     Test_SpiFailure();
-    Test_CrcFailure();
+    Test_PecFailure();
     Test_ImplausibleValue();
     Test_Timeout();
     Test_StartRulesAndReset();
     Test_EventQueueAndTable();
     Test_BusPriority();
     Test_CellMonitorNotStarved();
+    Test_ChipsAreIndependent();
     printf("\n%s (%d failure%s)\n", (Failures == 0) ? "ALL TESTS PASSED" : "TESTS FAILED",
            Failures, (Failures == 1) ? "" : "s");
     return (Failures == 0) ? 0 : 1;

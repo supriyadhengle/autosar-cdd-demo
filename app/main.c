@@ -5,6 +5,8 @@
 #include "Cdd_CellMon.h"
 #include "Cdd_OcStm.h"
 #include "Spi.h"
+#include "Sim_CellMonitor.h"
+#include "Sim_PackMonitor.h"
 
 static const char *OcStateName(Cdd_OcStm_StateType s)
 {
@@ -52,7 +54,8 @@ int main(void)
 {
     unsigned int tick;
 
-    SimChip_Reset();
+    SimCellMon_Reset();
+    SimPackMon_Reset();
     Spi_Stub_Reset();
     Cdd_CellMon_Init();
     Cdd_OcStm_Init();
@@ -65,21 +68,21 @@ int main(void)
         }
         if (tick == 6u) {
             printf("--- event: alert at the Relay Box, current is 350.0 A ---\n");
-            SimChip_SetCurrent01A(3500u);
+            SimPackMon_SetCurrent01A(3500u);
             (void)Cdd_OcStm_StartStm();
         }
         if (tick == 8u) {
             printf("--- inject: cell 2 rises above overvoltage limit ---\n");
-            SimChip_SetCellMv(2u, 4300u);
+            SimCellMon_SetCellMv(2u, 4300u);
         }
         if (tick == 11u) {
             printf("--- diagnosis done, current is 10.0 A again: reset of the overcurrent STM ---\n");
-            SimChip_SetCurrent01A(100u);
+            SimPackMon_SetCurrent01A(100u);
             (void)Cdd_OcStm_Reset();
         }
         if (tick == 14u) {
-            printf("--- inject: SPI bit errors (CRC wrong) ---\n");
-            SimChip_SetCorruptCrc(1u);
+            printf("--- inject: SPI bit errors (PEC wrong) ---\n");
+            SimCellMon_SetCorruptPec(1u);
         }
         Spi_MainFunction_Handling();     /* "hardware" completes the SPI sequence */
         Cdd_CellMon_MainFunction();      /* called by the OS every 10 ms */

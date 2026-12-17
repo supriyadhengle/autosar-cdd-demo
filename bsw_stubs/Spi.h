@@ -7,8 +7,8 @@
  *   3. Spi_GetSequenceResult() poll until the result is no longer SPI_SEQ_PENDING
  * The buffers must stay valid until the sequence has finished (use static or module data).
  *
- * Two sequences share ONE bus: the cell monitor (sequence 0) and the overcurrent check
- * (sequence 1). If both are pending, the stub serves the higher number first, so the
+ * Two sequences share ONE bus: the cell monitor (sequence 0) and the pack monitor for the
+ * overcurrent check (sequence 1). If both are pending, the stub serves the higher number first, so the
  * safety-relevant overcurrent request is not delayed by the cyclic voltage reading.
  */
 #ifndef SPI_H
