@@ -1,5 +1,6 @@
 #include "Cdd_OcStm.h"
-#include "CellMonitorChip.h"
+#include "Sim_PackMonitor.h"
+#include "Cdd_Frame.h"
 #include "Spi.h"
 #include "Det.h"
 #include "Dem.h"
@@ -13,8 +14,8 @@ static uint8 Stm_QHead;
 static uint8 Stm_QCount;
 
 /* SPI buffers must stay valid while the sequence runs, so they are static */
-static uint8  Stm_TxBuf[CELLMON_FRAME_LEN];
-static uint8  Stm_RxBuf[CELLMON_FRAME_LEN];
+static uint8  Stm_TxBuf[CDD_FRAME_TX_LEN];
+static uint8  Stm_RxBuf[CDD_FRAME_RX_LEN];
 static uint8  Stm_TxPending;       /* 1 while a started sequence has not been evaluated */
 static uint8  Stm_WaitCycles;
 static uint8  Stm_OverCount;       /* measurements over the limit in this run */
@@ -57,13 +58,10 @@ static void Cdd_OcStm_StartState(void)
 /* Tx_req: start the SPI sequence for one current measurement (SetupEB + AsyncTransmit). */
 static void Cdd_OcStm_Tx_req(void)
 {
-    Stm_TxBuf[0] = CELLMON_CMD_READ_CURRENT;
-    Stm_TxBuf[1] = 0u;
-    Stm_TxBuf[2] = 0u;
-    Stm_TxBuf[3] = 0u;
+    Cdd_Frame_BuildRequest(Stm_TxBuf, PACKMON_CMD_READ_CURRENT, 0u);   /* 2 bytes command + 2 bytes PEC */
 
-    if ((Spi_SetupEB(SPI_CH_OC_TX, Stm_TxBuf, 0, CELLMON_FRAME_LEN) == E_OK) &&
-        (Spi_SetupEB(SPI_CH_OC_RX, 0, Stm_RxBuf, CELLMON_FRAME_LEN) == E_OK) &&
+    if ((Spi_SetupEB(SPI_CH_OC_TX, Stm_TxBuf, 0, CDD_FRAME_TX_LEN) == E_OK) &&
+        (Spi_SetupEB(SPI_CH_OC_RX, 0, Stm_RxBuf, CDD_FRAME_RX_LEN) == E_OK) &&
         (Spi_AsyncTransmit(SPI_SEQ_OC) == E_OK)) {
         Stm_TxPending = 1u;
         Stm_WaitCycles = 0u;
@@ -99,8 +97,7 @@ static void Cdd_OcStm_Rx_Process(void)
 
     case SPI_SEQ_OK:
         Stm_TxPending = 0u;
-        value = (uint16)(((uint16)Stm_RxBuf[1] << 8) | Stm_RxBuf[2]);
-        if ((CellMon_Crc8(Stm_RxBuf, 3u) != Stm_RxBuf[3]) || (Stm_RxBuf[0] != 0x00u) ||
+        if ((Cdd_Frame_CheckAnswer(Stm_RxBuf, &value) != E_OK) ||
             (value > CDD_OCSTM_MAX_VALID_01A)) {
             (void)Stm_PostEvent(CDD_OCSTM_EV_RX_FAIL);
         } else {

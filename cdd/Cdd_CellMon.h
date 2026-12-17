@@ -1,4 +1,4 @@
-/* Complex Device Driver (CDD) for a cell-monitor chip connected via SPI.
+/* Complex Device Driver (CDD) for a cell-monitor chip, connected via SPI.
  *
  * Why a CDD? AUTOSAR has no standard driver for this chip. A CDD is a custom BSW module
  * that sits next to the standard BSW modules. It may use other BSW modules (here Spi, Det,
@@ -8,7 +8,8 @@
 #define CDD_CELLMON_H
 
 #include "Std_Types.h"
-#include "CellMonitorChip.h"
+#include "Sim_CellMonitor.h"
+#include "Cdd_Frame.h"
 
 #define CDD_CELLMON_MODULE_ID      0xF001u
 #define CDD_CELLMON_INSTANCE_ID    0u

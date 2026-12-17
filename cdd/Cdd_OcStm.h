@@ -1,5 +1,7 @@
 /* Event-based overcurrent monitor for the Relay Box, built as a state machine (STM).
  *
+ * The current is measured by the pack monitor chip over its own SPI sequence.
+ *
  * Scenario: the pack current at the Relay Box is suspected to be too high (event, e.g. an alert
  * from the current sensor). The STM measures it, confirms it with a second sample, and then
  * requests the safe state: the Relay Box must open the relays. The request is a latched flag
@@ -48,7 +50,7 @@ typedef enum {
     CDD_OCSTM_EV_REMEASURE,         /* first value over the limit: measure again */
     CDD_OCSTM_EV_NO_LIMIT,          /* value is below the limit: false alarm */
     CDD_OCSTM_EV_LIMIT_CONFIRMED,   /* value over the limit in enough measurements */
-    CDD_OCSTM_EV_RX_FAIL,           /* SPI failed, CRC wrong, value not plausible */
+    CDD_OCSTM_EV_RX_FAIL,           /* SPI failed, PEC wrong, value not plausible */
     CDD_OCSTM_EV_TIMEOUT,           /* no answer in time */
     CDD_OCSTM_EV_RESET              /* leave a latched state (after diagnosis) */
 } Cdd_OcStm_EventType;

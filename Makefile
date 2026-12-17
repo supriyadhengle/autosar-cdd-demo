@@ -2,7 +2,7 @@
 CC      ?= cc
 CFLAGS  ?= -std=c99 -Wall -Wextra -Wpedantic -Werror -O1
 INCS    = -Iinclude -Ibsw_stubs -Isim -Icdd -Istm
-LIB_SRC = cdd/Cdd_CellMon.c cdd/Cdd_OcStm.c bsw_stubs/Spi.c bsw_stubs/Det.c bsw_stubs/Dem.c sim/CellMonitorChip.c
+LIB_SRC = cdd/Cdd_CellMon.c cdd/Cdd_OcStm.c bsw_stubs/Spi.c bsw_stubs/Det.c bsw_stubs/Dem.c cdd/Cdd_Frame.c sim/Sim_CellMonitor.c sim/Sim_PackMonitor.c
 
 all: build/demo build/test_cdd build/test_ocstm build/stm_demo build/test_stm
 

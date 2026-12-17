@@ -1,5 +1,6 @@
 #include "Spi.h"
-#include "CellMonitorChip.h"
+#include "Sim_CellMonitor.h"
+#include "Sim_PackMonitor.h"
 
 static const Spi_DataBufferType *Spi_EbSrc[SPI_NUM_CHANNELS];
 static Spi_DataBufferType       *Spi_EbDes[SPI_NUM_CHANNELS];
@@ -33,7 +34,11 @@ Std_ReturnType Spi_SetupEB(Spi_ChannelType Channel, const Spi_DataBufferType *Sr
 {
     Spi_SequenceType seq;
 
-    if ((Channel >= SPI_NUM_CHANNELS) || (Length != CELLMON_FRAME_LEN)) {
+    if (Channel >= SPI_NUM_CHANNELS) {
+        return E_NOT_OK;
+    }
+    /* TX channels (even numbers) carry the request, RX channels (odd numbers) the answer */
+    if (Length != (((Channel % 2u) == 0u) ? SIM_TX_LEN : SIM_RX_LEN)) {
         return E_NOT_OK;
     }
     seq = (Spi_SequenceType)(Channel / 2u);
@@ -97,7 +102,9 @@ void Spi_MainFunction_Handling(void)
             return;
         }
         /* "Hardware" finishes the transfer now */
-        if (SimChip_Transfer(Spi_EbSrc[seq * 2u], Spi_EbDes[(seq * 2u) + 1u]) == E_OK) {
+        /* Each sequence is wired to its own chip: sequence 0 = cell monitor, sequence 1 = pack monitor */
+        if (((seq == SPI_SEQ_CELLMON) ? SimCellMon_Transfer(Spi_EbSrc[seq * 2u], Spi_EbDes[(seq * 2u) + 1u])
+                                      : SimPackMon_Transfer(Spi_EbSrc[seq * 2u], Spi_EbDes[(seq * 2u) + 1u])) == E_OK) {
             Spi_SeqResult[seq] = SPI_SEQ_OK;
         } else {
             Spi_SeqResult[seq] = SPI_SEQ_FAILED;
