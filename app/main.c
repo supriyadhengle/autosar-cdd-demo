@@ -3,6 +3,19 @@
  * the OS (10 ms tick) and a plain function plays the application. */
 #include <stdio.h>
 #include "Cdd_CellMon.h"
+#include "Cdd_OcStm.h"
+#include "Spi.h"
+
+static const char *OcStateName(Cdd_OcStm_StateType s)
+{
+    switch (s) {
+        case CDD_OCSTM_START:       return "START";
+        case CDD_OCSTM_WAIT_RX:     return "WAIT_RX";
+        case CDD_OCSTM_OVERCURRENT: return "OVERCURRENT";
+        case CDD_OCSTM_ERROR:       return "ERROR";
+        default:                    return "IDLE";
+    }
+}
 
 static const char *StateName(Cdd_CellMon_StateType s)
 {
@@ -29,7 +42,7 @@ static void App_Runnable(unsigned int tick)
                    ((flags & CDD_CELLMON_FLAG_OVERVOLTAGE) != 0u) ? "(OV)" :
                    ((flags & CDD_CELLMON_FLAG_UNDERVOLTAGE) != 0u) ? "(UV)" : "    ");
         } else {
-            printf(" cell%u=  n/a   ", (unsigned)cell);
+            printf(" cell%u=  n/a     ", (unsigned)cell);
         }
     }
     printf("\n");
@@ -40,20 +53,40 @@ int main(void)
     unsigned int tick;
 
     SimChip_Reset();
+    Spi_Stub_Reset();
     Cdd_CellMon_Init();
+    Cdd_OcStm_Init();
     printf("AUTOSAR CDD demo: cell monitor over simulated SPI\n\n");
 
-    for (tick = 0u; tick < 14u; tick++) {
+    for (tick = 0u; tick < 26u; tick++) {
         if (tick == 3u) {
+            printf("--- event: alert at the Relay Box, current is 10.0 A (false alarm) ---\n");
+            (void)Cdd_OcStm_StartStm();
+        }
+        if (tick == 6u) {
+            printf("--- event: alert at the Relay Box, current is 350.0 A ---\n");
+            SimChip_SetCurrent01A(3500u);
+            (void)Cdd_OcStm_StartStm();
+        }
+        if (tick == 8u) {
             printf("--- inject: cell 2 rises above overvoltage limit ---\n");
             SimChip_SetCellMv(2u, 4300u);
         }
-        if (tick == 6u) {
+        if (tick == 11u) {
+            printf("--- diagnosis done, current is 10.0 A again: reset of the overcurrent STM ---\n");
+            SimChip_SetCurrent01A(100u);
+            (void)Cdd_OcStm_Reset();
+        }
+        if (tick == 14u) {
             printf("--- inject: SPI bit errors (CRC wrong) ---\n");
             SimChip_SetCorruptCrc(1u);
         }
+        Spi_MainFunction_Handling();     /* "hardware" completes the SPI sequence */
         Cdd_CellMon_MainFunction();      /* called by the OS every 10 ms */
+        Cdd_OcStm_MainFunction();        /* event-based STM, also called by the OS */
         App_Runnable(tick);
+        printf("          Relay Box overcurrent STM: %-11s relay %s\n", OcStateName(Cdd_OcStm_GetState()),
+               (Cdd_OcStm_IsSafeStateRequested() != 0u) ? "OPEN requested" : "closed");
     }
     return 0;
 }

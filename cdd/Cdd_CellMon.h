@@ -20,7 +20,10 @@
 #define CDD_CELLMON_SID_GETSTATE       0x04u
 
 /* Configuration (on a real project these come from the generated configuration) */
-#define CDD_CELLMON_ERROR_DEBOUNCE     3u      /* failed cycles in a row before the fault is confirmed */
+#define CDD_CELLMON_ERROR_DEBOUNCE     3u      /* failed transfers in a row before the fault is confirmed */
+#define CDD_CELLMON_SPI_TIMEOUT_CYCLES 4u      /* cycles a sequence may stay PENDING before it is canceled.
+                                                  Must be longer than the worst wait behind the higher-priority
+                                                  overcurrent sequence (2 transfers per run) plus its own transfer. */
 #define CDD_CELLMON_MIN_VALID_MV       2000u   /* below or above: reading is implausible */
 #define CDD_CELLMON_MAX_VALID_MV       5000u
 #define CDD_CELLMON_UNDERVOLTAGE_MV    3000u
@@ -40,9 +43,10 @@ typedef enum {
 #define CDD_CELLMON_FLAG_OVERVOLTAGE   0x02u
 
 void           Cdd_CellMon_Init(void);
-void           Cdd_CellMon_MainFunction(void);                  /* called cyclically by the scheduler */
+void           Cdd_CellMon_MainFunction(void);                  /* called cyclically by the scheduler; one cell per cycle */
 Std_ReturnType Cdd_CellMon_GetCellVoltage(uint8 Cell, uint16 *VoltageMv);
 Std_ReturnType Cdd_CellMon_GetCellStatus(uint8 Cell, uint8 *Flags);
 Cdd_CellMon_StateType Cdd_CellMon_GetState(void);
+uint8                 Cdd_CellMon_GetErrorCounter(void);   /* for tests and diagnosis */
 
 #endif /* CDD_CELLMON_H */
